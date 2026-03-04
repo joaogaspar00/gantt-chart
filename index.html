@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gantt Chart</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="label" id="projectLabelEl" contenteditable="true" spellcheck="false" title="Click to edit">Work Plan</div>
+    <h1 id="projectTitleEl" contenteditable="true" spellcheck="false" title="Click to edit">Project Plan</h1>
+    <div class="subtitle" id="subtitleEl">Total duration: 12 months &nbsp;·&nbsp; 4 phases &nbsp;·&nbsp; 22 tasks</div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="btnNewPhase" class="btn primary" onclick="openModal('phase')">+ New Phase</button>
+  <button id="btnNewTask" class="btn" onclick="startAddTask()">+ New Task</button>
+  <button id="btnNewMilestone" class="btn" onclick="openModal('deliverable')">◆ New Milestone</button>
+  <div class="toolbar-sep"></div>
+  <button id="btnMonths" class="btn" onclick="changeMonths()">⊞ Meses: <span id="monthCountLabel">18</span></button>
+  <div class="toolbar-sep"></div>
+  <button class="btn" id="pdfBtn" onclick="openFilenameModal('pdf')" style="border-color:rgba(200,169,110,0.5);color:var(--accent1);gap:7px;">⬇ Export PDF</button>
+  <div class="toolbar-sep"></div>
+  <button id="btnSaveJSON" class="btn" onclick="openFilenameModal('json')" title="Save diagram as JSON file" style="gap:6px;">⬇ Save</button>
+  <button id="btnLoadJSON" class="btn" onclick="document.getElementById('importFileInput').click()" title="Load diagram from JSON file" style="gap:6px;">⬆ Load</button>
+  <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
+
+  <div class="toolbar-sep"></div>
+  <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle theme">☀︎</button>
+</div>
+
+<div class="select-hint" id="selectHint">
+  Click a cell to start the task — then click the end cell to define its duration. <span style="color:var(--muted)">ESC to cancel.</span>
+</div>
+
+<div class="legend" id="legendEl"></div>
+
+<div class="chart-scroll">
+  <div class="chart-wrapper" id="chartWrapper">
+    <div class="month-header" id="monthHeader">
+      <div class="corner">Task</div>
+    </div>
+    <div id="chartBody" style="display:contents"></div>
+  </div>
+</div>
+
+<div class="deliverables-header">
+  <h2>Phase Summary</h2>
+</div>
+<div class="deliverables" id="deliverablesEl"></div>
+
+<!-- ── MODALS ── -->
+
+<!-- Phase modal -->
+<div class="modal-overlay" id="modalPhase">
+  <div class="modal">
+    <h2 id="phaseModalTitle">New Phase</h2>
+    <div class="field-row">
+      <div class="field">
+        <label>Phase Number</label>
+        <input type="number" id="phaseNumber" min="1" value="" placeholder="ex: 4">
+      </div>
+      <div class="field">
+        <label>Duration (months)</label>
+        <input type="number" id="phaseDuration" min="1" value="6" placeholder="ex: 6">
+      </div>
+    </div>
+    <div class="field">
+      <label>Title</label>
+      <input type="text" id="phaseName" placeholder="e.g. Experimental Validation">
+    </div>
+    <div class="field">
+      <label>Summary <span style="color:var(--muted);font-size:9px;">— shown on the card below</span></label>
+      <textarea id="phaseResume" rows="3" placeholder="Brief description of the objectives and expected results of this phase…"></textarea>
+    </div>
+    <div class="field">
+      <label>Color</label>
+      <input type="hidden" id="phaseColor" value="0">
+      <div class="color-picker" id="colorPicker"></div>
+    </div>
+    <div id="phaseError" style="display:none;font-size:10px;color:var(--danger);padding:8px 10px;border:1px solid rgba(200,110,110,0.3);border-radius:3px;background:rgba(200,110,110,0.07);margin-top:4px;"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('phase')">Cancel</button>
+      <button class="btn primary" onclick="savePhase()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Task modal -->
+<div class="modal-overlay" id="modalTask">
+  <div class="modal">
+    <h2 id="taskModalTitle">New Task</h2>
+    <div class="field">
+      <label>Task Name</label>
+      <input type="text" id="taskName" placeholder="e.g. Experimental data analysis">
+    </div>
+    <div class="field">
+      <label>Phase</label>
+      <select id="taskPhase" onchange="onTaskPhaseChange()"></select>
+      <div id="taskPhaseBounds" style="font-size:9px;color:var(--muted);margin-top:4px;letter-spacing:0.05em;"></div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Start Month</label>
+        <input type="number" id="taskStart" min="1" value="1">
+      </div>
+      <div class="field">
+        <label>End Month</label>
+        <input type="number" id="taskEnd" min="1" value="3">
+      </div>
+    </div>
+    <div class="field">
+      <label>Type</label>
+      <select id="taskType">
+        <option value="bar">Bar (duration)</option>
+        <option value="milestone">Milestone (◆)</option>
+      </select>
+    </div>
+    <div id="taskError" style="display:none;font-size:10px;color:var(--danger);padding:8px 10px;border:1px solid rgba(200,110,110,0.3);border-radius:3px;background:rgba(200,110,110,0.07);margin-top:4px;"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('task')">Cancel</button>
+      <button class="btn primary" onclick="saveTask()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Marco modal (only milestones on the chart) -->
+<div class="modal-overlay" id="modalDeliverable">
+  <div class="modal">
+    <h2>New Milestone</h2>
+    <div class="field">
+      <label>Name</label>
+      <input type="text" id="milestoneName" placeholder="e.g. Submission — Paper 4">
+    </div>
+    <div class="field">
+      <label>Phase</label>
+      <select id="milestonePhase" onchange="onMilestonePhaseChange()"></select>
+      <div id="milestonePhaseBounds" style="font-size:9px;color:var(--muted);margin-top:4px;letter-spacing:0.05em;"></div>
+    </div>
+    <div class="field">
+      <label>Month</label>
+      <input type="number" id="milestoneMonth" min="1" value="6">
+    </div>
+    <div id="milestoneError" style="display:none;font-size:10px;color:var(--danger);padding:8px 10px;border:1px solid rgba(200,110,110,0.3);border-radius:3px;background:rgba(200,110,110,0.07);margin-top:4px;"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('deliverable')">Cancel</button>
+      <button class="btn primary" onclick="saveDeliverable()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit task modal -->
+<div class="modal-overlay" id="modalEditTask">
+  <div class="modal">
+    <h2>Edit Task</h2>
+    <div class="field">
+      <label>Name</label>
+      <input type="text" id="editTaskName">
+    </div>
+    <div id="editTaskBounds" style="font-size:9px;color:var(--muted);margin-bottom:8px;letter-spacing:0.05em;"></div>
+    <div class="field-row">
+      <div class="field">
+        <label>Start Month</label>
+        <input type="number" id="editTaskStart" min="1">
+      </div>
+      <div class="field">
+        <label>End Month</label>
+        <input type="number" id="editTaskEnd" min="1">
+      </div>
+    </div>
+    <input type="hidden" id="editTaskId">
+    <div id="editTaskError" style="display:none;font-size:10px;color:var(--danger);padding:8px 10px;border:1px solid rgba(200,110,110,0.3);border-radius:3px;background:rgba(200,110,110,0.07);margin-top:4px;"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('editTask')">Cancel</button>
+      <button class="btn primary" onclick="saveEditTask()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── QUICK TASK MODAL ── -->
+<div class="modal-overlay" id="modalQuickTask">
+  <div class="modal">
+    <h2>New Task</h2>
+    <div class="field">
+      <label>Task name</label>
+      <input type="text" id="quickTaskName" placeholder="e.g. Market research" spellcheck="false">
+      <div id="quickTaskError" style="display:none;font-size:10px;color:var(--danger);margin-top:6px;">Please enter a task name.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="document.getElementById('modalQuickTask').classList.remove('active');endSelectMode();">Cancel</button>
+      <button class="btn primary" onclick="confirmQuickTask()">Add Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MONTHS MODAL ── -->
+<div class="modal-overlay" id="modalMonths">
+  <div class="modal">
+    <h2>Total Months</h2>
+    <div class="field">
+      <label>Number of months</label>
+      <input type="number" id="monthsInput" min="1" max="120" style="text-align:center;">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('months')">Cancel</button>
+      <button class="btn primary" onclick="confirmMonths()">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── FILENAME MODAL ── -->
+<div class="modal-overlay" id="modalFilename">
+  <div class="modal">
+    <h2 id="filenameModalTitle">Export PDF</h2>
+    <div class="field">
+      <label>File name</label>
+      <input type="text" id="filenameInput" placeholder="e.g. project-plan" spellcheck="false">
+      <div id="filenameExt" style="font-size:9px;color:var(--muted);margin-top:5px;letter-spacing:0.05em;"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('filename')">Cancel</button>
+      <button class="btn primary" id="filenameConfirmBtn" onclick="confirmFilename()">Export</button>
+    </div>
+  </div>
+</div>
+
+  <!-- Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- App -->
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+
+</body>
+</html>
